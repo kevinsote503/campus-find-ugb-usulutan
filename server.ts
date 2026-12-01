@@ -1,6 +1,6 @@
 /**
  * @file server.ts
- * @description Servidor central Node.js con Express, Base de Datos SQLite (3FN) y Frontend Estático en HTML5 + CSS3 + JS Puro.
+ * @description Servidor central Node.js con Express, Base de Datos SQLite (3FN) y Frontend Modular en HTML5 + CSS3 + JS Puro.
  */
 
 import express from 'express';
@@ -14,14 +14,14 @@ dotenv.config();
 
 async function startServer() {
   const app = express();
-  const PORT = 3000;
+  const PORT = Number(process.env.PORT) || 3000;
 
-  // Middlewares globales para manejo de peticiones y CORS (permite abrir index.html también con Live Server)
+  // Middlewares globales para manejo de peticiones y CORS (compatible también con Live Server en puerto 5500)
   app.use(cors());
   app.use(express.json());
   app.use(express.urlencoded({ extended: true }));
 
-  // Inicializar base de datos SQLite y sembrar datos iniciales con coordenadas GPS de Usulután
+  // Inicializar base de datos SQLite y sembrar datos iniciales con coordenadas reales de UGB Usulután
   try {
     await runSeed(false);
   } catch (error) {
@@ -34,16 +34,22 @@ async function startServer() {
     res.status(404).json({ success: false, mensaje: 'Endpoint de API no encontrado.' });
   });
 
-  // Servir la aplicación web estática (HTML + CSS + JS puro) desde /version-estatica
-  const staticPath = path.join(process.cwd(), 'version-estatica');
-  app.use(express.static(staticPath));
+  // Servir únicamente los directorios públicos del frontend modular (HTML + CSS + JS puro)
+  const rootDir = process.cwd();
+  app.use('/css', express.static(path.join(rootDir, 'css')));
+  app.use('/js', express.static(path.join(rootDir, 'js')));
+  app.use('/pages', express.static(path.join(rootDir, 'pages')));
+
+  app.get(['/', '/index.html'], (_req, res) => {
+    res.sendFile(path.join(rootDir, 'index.html'));
+  });
 
   app.get('*', (_req, res) => {
-    res.sendFile(path.join(staticPath, 'index.html'));
+    res.sendFile(path.join(rootDir, 'index.html'));
   });
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`🚀 Servidor Campus Find Usulután (HTML + CSS + JS + SQLite 3FN) activo en http://localhost:${PORT}`);
+    console.log(`🚀 Servidor Campus Find UGB Usulután (HTML + CSS + JS + SQLite 3FN) activo en http://localhost:${PORT}`);
   });
 }
 
