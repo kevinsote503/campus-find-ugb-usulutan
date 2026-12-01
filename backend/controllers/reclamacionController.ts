@@ -27,10 +27,6 @@ export async function listarReclamaciones(req: AuthenticatedRequest, res: Respon
       whereClause.estado_reclamacion_id = Number(estado_reclamacion_id);
     }
 
-    if (texto && String(texto).trim().length > 0) {
-      whereClause.descripcion = { [Op.like]: `%${String(texto).trim()}%` };
-    }
-
     const reclamaciones = await Reclamacion.findAll({
       where: whereClause,
       include: [
@@ -60,10 +56,21 @@ export async function listarReclamaciones(req: AuthenticatedRequest, res: Respon
       order: [['fecha', 'DESC']],
     });
 
+    const termino = texto ? String(texto).trim().toLowerCase() : '';
+    const filtradas = termino
+      ? reclamaciones.filter((r: any) => {
+          const desc = (r.descripcion || '').toLowerCase();
+          const objTit = (r.objeto?.titulo || '').toLowerCase();
+          const usrNom = (r.usuario?.nombre || '').toLowerCase();
+          const usrMail = (r.usuario?.correo || '').toLowerCase();
+          return desc.includes(termino) || objTit.includes(termino) || usrNom.includes(termino) || usrMail.includes(termino) || String(r.id) === termino;
+        })
+      : reclamaciones;
+
     res.status(200).json({
       success: true,
-      total: reclamaciones.length,
-      reclamaciones,
+      total: filtradas.length,
+      reclamaciones: filtradas,
     });
   } catch (error: any) {
     console.error('Error al listar reclamaciones:', error);

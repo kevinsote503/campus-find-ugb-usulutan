@@ -187,8 +187,23 @@
       eliminar: (id) => request(`/reclamaciones/${id}`, { method: 'DELETE' }),
     },
     entregas: {
-      listar: () => request('/entregas'),
+      listar: (texto) => {
+        const qs = texto ? `?texto=${encodeURIComponent(texto)}` : '';
+        return request(`/entregas${qs}`);
+      },
       registrar: (data) => request('/entregas', { method: 'POST', body: JSON.stringify(data) }),
+      actualizar: (id, data) => request(`/entregas/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+      eliminar: (id) => request(`/entregas/${id}`, { method: 'DELETE' }),
+    },
+    catalogos: {
+      listar: (tipo, texto) => {
+        const qs = texto ? `?texto=${encodeURIComponent(texto)}` : '';
+        return request(`/catalogos/${tipo}${qs}`);
+      },
+      crear: (tipo, nombre) => request(`/catalogos/${tipo}`, { method: 'POST', body: JSON.stringify({ nombre }) }),
+      actualizar: (tipo, id, nombre) =>
+        request(`/catalogos/${tipo}/${id}`, { method: 'PUT', body: JSON.stringify({ nombre }) }),
+      eliminar: (tipo, id) => request(`/catalogos/${tipo}/${id}`, { method: 'DELETE' }),
     },
     stats: {
       obtener: () => request('/stats'),

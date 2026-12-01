@@ -8,6 +8,175 @@
 
   let filtroEstado = 'todos';
   let filtroTexto = '';
+  let chartEstados = null;
+  let chartZonas = null;
+  let chartCategorias = null;
+
+  function destroyCharts() {
+    if (chartEstados) {
+      chartEstados.destroy();
+      chartEstados = null;
+    }
+    if (chartZonas) {
+      chartZonas.destroy();
+      chartZonas = null;
+    }
+    if (chartCategorias) {
+      chartCategorias.destroy();
+      chartCategorias = null;
+    }
+  }
+
+  function renderDonaSVGFallback(container, stats) {
+    const p = Number(stats.totalPerdidos ?? 0);
+    const e = Number(stats.totalEncontrados ?? 0);
+    const r = Number(stats.totalRecuperados ?? 0);
+    const total = Math.max(p + e + r, 1);
+    const C = 2 * Math.PI * 56;
+    const lp = (p / total) * C;
+    const le = (e / total) * C;
+    const lr = (r / total) * C;
+
+    container.innerHTML = `
+      <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:10px">
+        <svg viewBox="0 0 160 160" style="width:165px;height:165px;transform:rotate(-90deg)">
+          <circle cx="80" cy="80" r="56" fill="none" stroke="#e2e8f0" stroke-width="22"></circle>
+          <circle cx="80" cy="80" r="56" fill="none" stroke="#e11d48" stroke-width="22" stroke-dasharray="${lp} ${C}" stroke-dashoffset="0"></circle>
+          <circle cx="80" cy="80" r="56" fill="none" stroke="#059669" stroke-width="22" stroke-dasharray="${le} ${C}" stroke-dashoffset="${-lp}"></circle>
+          <circle cx="80" cy="80" r="56" fill="none" stroke="#2563eb" stroke-width="22" stroke-dasharray="${lr} ${C}" stroke-dashoffset="${-(lp + le)}"></circle>
+        </svg>
+        <div style="display:flex;gap:12px;font-size:11px;font-weight:700;flex-wrap:wrap;justify-content:center">
+          <span style="color:#e11d48">● Perdidos (${p})</span>
+          <span style="color:#059669">● Encontrados (${e})</span>
+          <span style="color:#2563eb">● Recuperados (${r})</span>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderGraficosAdmin(stats, objetos) {
+    destroyCharts();
+
+    if (typeof window.Chart === 'undefined') {
+      const wrapEst = document.getElementById('chart-admin-estados')?.parentElement;
+      if (wrapEst) renderDonaSVGFallback(wrapEst, stats);
+      return;
+    }
+
+    // 1. Gráfico de Dona: Perdidos vs Encontrados vs Recuperados
+    const ctxEst = document.getElementById('chart-admin-estados');
+    if (ctxEst) {
+      try {
+        chartEstados = new window.Chart(ctxEst, {
+          type: 'doughnut',
+          data: {
+            labels: ['Perdidos', 'Encontrados', 'Recuperados'],
+            datasets: [
+              {
+                data: [
+                  stats.totalPerdidos ?? 0,
+                  stats.totalEncontrados ?? 0,
+                  stats.totalRecuperados ?? 0,
+                ],
+                backgroundColor: ['#e11d48', '#059669', '#2563eb'],
+                borderColor: '#ffffff',
+                borderWidth: 3,
+                hoverOffset: 6,
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '64%',
+            plugins: {
+              legend: {
+                position: 'bottom',
+                labels: { usePointStyle: true, padding: 14, font: { family: 'Plus Jakarta Sans', size: 11, weight: 'bold' } },
+              },
+            },
+          },
+        });
+      } catch {
+        if (ctxEst.parentElement) renderDonaSVGFallback(ctxEst.parentElement, stats);
+      }
+    }
+
+    // 2. Gráfico de Barras Horizontales: Zonas de UGB Usulután y Centro
+    const conteoZonas = {};
+    objetos.forEach((o) => {
+      const nombre = o.ubicacion?.nombre || 'Campus UGB Usulután';
+      conteoZonas[nombre] = (conteoZonas[nombre] || 0) + 1;
+    });
+    const topZonas = Object.entries(conteoZonas)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 7);
+
+    const ctxZon = document.getElementById('chart-admin-zonas');
+    if (ctxZon) {
+      chartZonas = new window.Chart(ctxZon, {
+        type: 'bar',
+        data: {
+          labels: topZonas.map(([k]) => (k.length > 26 ? k.slice(0, 24) + '…' : k)),
+          datasets: [
+            {
+              label: 'Reportes',
+              data: topZonas.map(([, v]) => v),
+              backgroundColor: '#4f46e5',
+              borderRadius: 8,
+              maxBarThickness: 24,
+            },
+          ],
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            x: { beginAtZero: true, ticks: { stepSize: 1, precision: 0 }, grid: { color: '#f1f5f9' } },
+            y: { grid: { display: false }, ticks: { font: { family: 'Plus Jakarta Sans', size: 11 } } },
+          },
+          plugins: { legend: { display: false } },
+        },
+      });
+    }
+
+    // 3. Gráfico de Barras: Distribución por Categoría
+    const conteoCat = {};
+    objetos.forEach((o) => {
+      const nombre = o.categoria?.nombre || 'General';
+      conteoCat[nombre] = (conteoCat[nombre] || 0) + 1;
+    });
+    const topCat = Object.entries(conteoCat).sort((a, b) => b[1] - a[1]);
+
+    const ctxCat = document.getElementById('chart-admin-categorias');
+    if (ctxCat) {
+      chartCategorias = new window.Chart(ctxCat, {
+        type: 'bar',
+        data: {
+          labels: topCat.map(([k]) => (k.length > 16 ? k.slice(0, 14) + '…' : k)),
+          datasets: [
+            {
+              label: 'Objetos',
+              data: topCat.map(([, v]) => v),
+              backgroundColor: ['#0284c7', '#7c3aed', '#059669', '#d97706', '#e11d48', '#0891b2', '#4f46e5'],
+              borderRadius: 8,
+              maxBarThickness: 34,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            y: { beginAtZero: true, ticks: { stepSize: 1, precision: 0 }, grid: { color: '#f1f5f9' } },
+            x: { grid: { display: false }, ticks: { font: { family: 'Plus Jakarta Sans', size: 10 } } },
+          },
+          plugins: { legend: { display: false } },
+        },
+      });
+    }
+  }
 
   function esc(str) {
     return window.CampusFindLayout.escapeHtml(str);
@@ -53,18 +222,20 @@
     }
 
     try {
-      const [resStats, resRec, resEnt] = await Promise.all([
+      const [resStats, resRec, resEnt, resObj] = await Promise.all([
         window.CampusFindAPI.stats.obtener(),
         window.CampusFindAPI.reclamaciones.listar({
           texto: filtroTexto || undefined,
           estado_reclamacion_id: filtroEstado !== 'todos' ? filtroEstado : undefined,
         }),
         window.CampusFindAPI.entregas.listar(),
+        window.CampusFindAPI.objetos.listar(200),
       ]);
 
       const stats = resStats.estadisticas || {};
       const reclamaciones = resRec.reclamaciones || [];
       const entregas = resEnt.entregas || [];
+      const objetos = resObj.objetos || [];
 
       root.innerHTML = `
         <div class="space-y-6">
@@ -87,6 +258,44 @@
               <p class="text-2xl font-black text-blue-700 mt-1">${stats.totalEntregas ?? 0}</p>
             </div>
           </div>
+
+          <!-- Analítica Visual en Tiempo Real (Chart.js + SQLite) -->
+          <section class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            <div class="p-5 rounded-3xl bg-white border border-slate-200 shadow-xs flex flex-col">
+              <div class="flex items-center justify-between gap-2 mb-3">
+                <div>
+                  <h2 class="font-extrabold text-sm text-slate-900">Estado de Objetos</h2>
+                  <p class="text-[11px] text-slate-500">Perdidos vs. Encontrados vs. Recuperados</p>
+                </div>
+                <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                  ${stats.tasaRecuperacion ?? 0}% recup.
+                </span>
+              </div>
+              <div style="position:relative;height:240px;width:100%">
+                <canvas id="chart-admin-estados"></canvas>
+              </div>
+            </div>
+
+            <div class="p-5 rounded-3xl bg-white border border-slate-200 shadow-xs flex flex-col">
+              <div class="mb-3">
+                <h2 class="font-extrabold text-sm text-slate-900">Zonas con Más Reportes</h2>
+                <p class="text-[11px] text-slate-500">Campus UGB Usulután y Centro de Usulután</p>
+              </div>
+              <div style="position:relative;height:240px;width:100%">
+                <canvas id="chart-admin-zonas"></canvas>
+              </div>
+            </div>
+
+            <div class="p-5 rounded-3xl bg-white border border-slate-200 shadow-xs flex flex-col">
+              <div class="mb-3">
+                <h2 class="font-extrabold text-sm text-slate-900">Distribución por Categoría</h2>
+                <p class="text-[11px] text-slate-500">Pertenencias registradas en SQLite 3FN</p>
+              </div>
+              <div style="position:relative;height:240px;width:100%">
+                <canvas id="chart-admin-categorias"></canvas>
+              </div>
+            </div>
+          </section>
 
           <!-- Tabla de Reclamaciones -->
           <section class="bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden">
@@ -259,6 +468,7 @@
         renderAdminDashboard();
       });
 
+      renderGraficosAdmin(stats, objetos);
       window.CampusFindLayout.refreshIcons();
     } catch (err) {
       root.innerHTML = `

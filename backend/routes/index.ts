@@ -12,6 +12,7 @@ import ubicacionRoutes from './ubicacionRoutes';
 import reclamacionRoutes from './reclamacionRoutes';
 import entregaRoutes from './entregaRoutes';
 import statsRoutes from './statsRoutes';
+import catalogoRoutes from './catalogoRoutes';
 
 const router = Router();
 
@@ -24,6 +25,7 @@ router.use('/ubicaciones', ubicacionRoutes);
 router.use('/reclamaciones', reclamacionRoutes);
 router.use('/entregas', entregaRoutes);
 router.use('/stats', statsRoutes);
+router.use('/catalogos', catalogoRoutes);
 
 // Endpoint de verificación de salud
 router.get('/health', (_req, res) => {

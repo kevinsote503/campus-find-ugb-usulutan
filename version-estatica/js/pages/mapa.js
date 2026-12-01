@@ -1,6 +1,6 @@
 /**
  * @file mapa.js
- * @description Controlador en JavaScript puro para el Mapa Interactivo de Geolocalización de Usulután (pages/mapa/index.html).
+ * @description Controlador del Mapa Interactivo Moderno de Geolocalización de UGB Usulután y Centro de Usulután.
  */
 
 (function () {
@@ -9,7 +9,7 @@
   let objetos = [];
   let ubicaciones = [];
   let miUbicacionGPS = null;
-  let modoSatelite = false;
+  let estiloMapa = 'moderno'; // 'moderno' | 'satelite' | 'oscuro'
   let mostrarEdificios = true;
   let seleccionadoId = null;
 
@@ -22,6 +22,60 @@
 
   function esc(str) {
     return window.CampusFindLayout.escapeHtml(str);
+  }
+
+  function iconoZona(u) {
+    const n = (u.nombre || '').toLowerCase();
+    if (n.includes('biblioteca')) return '📚';
+    if (n.includes('cafeter')) return '☕';
+    if (n.includes('cómputo') || n.includes('computo') || n.includes('lab')) return '💻';
+    if (n.includes('cancha') || n.includes('deport')) return '⚽';
+    if (n.includes('vigilancia') || n.includes('recepci')) return '🛡️';
+    if (n.includes('parque')) return '🏛️';
+    return '🎓';
+  }
+
+  function aplicarEstiloMapa(estilo) {
+    estiloMapa = estilo;
+    if (tileLayer && map) map.removeLayer(tileLayer);
+
+    const mapEl = document.getElementById('usulutan-main-map');
+    if (mapEl) {
+      mapEl.classList.remove('cf-map-moderno', 'cf-map-oscuro');
+    }
+
+    if (estilo === 'satelite') {
+      tileLayer = window.L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        { attribution: 'Tiles &copy; Esri | Campus UGB Usulután', maxZoom: 19 }
+      ).addTo(map);
+    } else if (estilo === 'oscuro') {
+      if (mapEl) mapEl.classList.add('cf-map-oscuro');
+      tileLayer = window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors | UGB Usulután',
+        maxZoom: 19,
+      }).addTo(map);
+    } else {
+      if (mapEl) mapEl.classList.add('cf-map-moderno');
+      tileLayer = window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors | UGB Usulután',
+        maxZoom: 19,
+      }).addTo(map);
+    }
+
+    const botones = [
+      { id: 'btn-style-moderno', key: 'moderno' },
+      { id: 'btn-style-satelite', key: 'satelite' },
+      { id: 'btn-style-oscuro', key: 'oscuro' },
+    ];
+    botones.forEach((b) => {
+      const el = document.getElementById(b.id);
+      if (!el) return;
+      el.className =
+        b.key === estilo
+          ? 'px-2.5 py-1 rounded-lg bg-blue-700 text-white font-bold text-xs cursor-pointer'
+          : 'px-2.5 py-1 rounded-lg text-slate-600 hover:text-slate-900 font-semibold text-xs cursor-pointer';
+    });
   }
 
   function obtenerFiltrados() {
@@ -60,51 +114,56 @@
     document.getElementById('badge-count-recuperados').textContent = `🔵 Recuperados: ${cRec}`;
     document.getElementById('map-sidebar-count').textContent = `Objetos en el Mapa (${filtrados.length})`;
 
-    // 1. Zonas oficiales de UGB Usulután y Centro de Usulután
+    // 1. Perímetro limpio del Campus UGB Usulután + iconos circulares compactos (sin textos encimados)
     buildingsLayer.clearLayers();
     if (mostrarEdificios) {
-      // Perímetro oficial del Campus Regional UGB Usulután (Km. 113 Carretera El Litoral)
       window.L.circle(window.CampusFindGeo.CENTRO_CAMPUS_USULUTAN, {
-        radius: 105,
-        color: '#1d4ed8',
+        radius: 95,
+        color: '#2563eb',
         weight: 2,
-        dashArray: '6 5',
+        dashArray: '7 6',
         fillColor: '#3b82f6',
-        fillOpacity: 0.09,
+        fillOpacity: 0.08,
       })
-        .bindPopup(
-          `<strong>🎓 Universidad Gerardo Barrios (UGB)</strong><br/><span style="font-size:11px;color:#475569">Centro Regional Usulután • Km. 113 Carretera El Litoral</span>`
-        )
+        .bindTooltip('🎓 Campus Regional UGB Usulután (Km. 113 Carretera El Litoral)', {
+          className: 'cf-zone-tooltip',
+          direction: 'top',
+          sticky: true,
+        })
         .addTo(buildingsLayer);
 
       ubicaciones.forEach((u) => {
         const lat = u.latitud ?? window.CampusFindGeo.USULUTAN_COORDS_FALLBACK[u.id]?.lat ?? 13.34212;
         const lng = u.longitud ?? window.CampusFindGeo.USULUTAN_COORDS_FALLBACK[u.id]?.lng ?? -88.41797;
         const esParque = (u.edificio || '').toLowerCase().includes('centro') || (u.nombre || '').toLowerCase().includes('parque');
+        const emoji = iconoZona(u);
 
         const icon = window.L.divIcon({
           className: 'custom-building-pin',
-          html: `
-            <div style="display:inline-flex;align-items:center;gap:4px;background:rgba(15,23,42,0.92);color:#f8fafc;padding:3px 8px;border-radius:9999px;font-size:10px;font-weight:700;white-space:nowrap;border:1.5px solid ${
-              esParque ? '#f59e0b' : '#38bdf8'
-            };box-shadow:0 2px 6px rgba(0,0,0,0.25);transform:translate(-50%,-100%);">
-              <span>${esParque ? '🏛️' : '🏫'}</span><span>${esc(u.nombre)}</span>
-            </div>
-          `,
-          iconSize: [0, 0],
+          html: `<div class="cf-zone-marker ${esParque ? 'is-parque' : ''}">${emoji}</div>`,
+          iconSize: [30, 30],
+          iconAnchor: [15, 15],
         });
 
-        window.L.marker([lat, lng], { icon, zIndexOffset: -100 })
+        window.L.marker([lat, lng], { icon, zIndexOffset: -50 })
+          .bindTooltip(`${emoji} ${esc(u.nombre)}`, {
+            className: 'cf-zone-tooltip',
+            direction: 'top',
+            offset: [0, -14],
+          })
           .bindPopup(
-            `<strong>${esParque ? '🏛️' : '🏫'} ${esc(u.nombre)}</strong><br/><span style="font-size:11px;color:#475569">${esc(
-              u.edificio
-            )}</span><br/><small style="font-family:monospace">GPS: ${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)}</small>`
+            `<div style="min-width:185px;font-family:'Plus Jakarta Sans',sans-serif">
+              <div style="font-weight:800;font-size:13px;color:#0f172a;margin-bottom:2px">${emoji} ${esc(u.nombre)}</div>
+              <div style="font-size:11px;color:#475569;margin-bottom:4px">${esc(u.edificio)}</div>
+              ${u.descripcion ? `<div style="font-size:11px;color:#64748b;margin-bottom:6px">${esc(u.descripcion)}</div>` : ''}
+              <div style="font-size:10px;font-family:monospace;color:#0284c7">GPS: ${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)}</div>
+            </div>`
           )
           .addTo(buildingsLayer);
       });
     }
 
-    // 2. Pines de Objetos
+    // 2. Pines modernos de Objetos (con animación de selección)
     markersLayer.clearLayers();
     markerById = {};
 
@@ -124,6 +183,7 @@
       const { lat, lng } = window.CampusFindGeo.obtenerCoordenadasObjeto(obj);
       const esDuenio = usuario && usuario.id === obj.usuario_id;
       const puedeReclamar = obj.estado_id !== 3 && !esDuenio;
+      const isSelected = seleccionadoId === obj.id;
 
       let bgPin = '#e11d48';
       let emoji = '🔎';
@@ -142,40 +202,36 @@
       const pinIcon = window.L.divIcon({
         className: 'custom-object-pin',
         html: `
-          <div style="position:relative;display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%);cursor:pointer;">
-            <div style="width:36px;height:36px;border-radius:9999px;background:${bgPin};border:3px solid #ffffff;box-shadow:0 6px 14px rgba(0,0,0,0.32);display:flex;align-items:center;justify-content:center;font-size:15px;">
+          <div class="cf-object-pin-wrap ${isSelected ? 'is-selected' : ''}">
+            <div style="width:38px;height:38px;border-radius:9999px;background:${bgPin};border:3px solid #ffffff;box-shadow:0 8px 18px rgba(15,23,42,0.34);display:flex;align-items:center;justify-content:center;font-size:16px;position:relative;z-index:2;">
               ${emoji}
             </div>
-            <div style="width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:8px solid ${bgPin};margin-top:-1px;"></div>
+            <div style="width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-top:10px solid ${bgPin};margin-top:-2px;position:relative;z-index:2;"></div>
           </div>
         `,
-        iconSize: [36, 44],
-        iconAnchor: [18, 44],
-        popupAnchor: [0, -42],
+        iconSize: [38, 46],
+        iconAnchor: [19, 46],
+        popupAnchor: [0, -44],
       });
 
-      const marker = window.L.marker([lat, lng], { icon: pinIcon });
+      const marker = window.L.marker([lat, lng], { icon: pinIcon, zIndexOffset: isSelected ? 400 : 100 });
 
       const popupDiv = document.createElement('div');
-      popupDiv.style.minWidth = '225px';
+      popupDiv.style.minWidth = '230px';
       popupDiv.innerHTML = `
-        <div>
-          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px">
-            <span style="font-size:10px;font-weight:800;color:${bgPin}">${labelEstado}</span>
-            <span style="font-size:10px;color:#64748b">${esc(obj.categoria?.nombre || '')}</span>
+        <div style="font-family:'Plus Jakarta Sans',sans-serif">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px">
+            <span style="font-size:10px;font-weight:800;color:${bgPin};background:#f8fafc;padding:2px 7px;border-radius:999px;border:1px solid #e2e8f0">${labelEstado}</span>
+            <span style="font-size:10px;color:#64748b;font-weight:600">${esc(obj.categoria?.nombre || '')}</span>
           </div>
-          <div style="font-size:13px;font-weight:800;color:#0f172a;margin-bottom:4px">${esc(obj.titulo)}</div>
-          <div style="font-size:11px;color:#475569;margin-bottom:6px">📍 ${esc(
-            obj.ubicacion?.edificio || 'Usulután'
-          )} — ${esc(obj.ubicacion?.nombre || '')}</div>
-          <div style="font-size:10px;font-family:monospace;color:#64748b;margin-bottom:8px">GPS: ${lat.toFixed(
-            5
-          )}, ${lng.toFixed(5)}</div>
+          <div style="font-size:13px;font-weight:800;color:#0f172a;margin-bottom:4px;line-height:1.3">${esc(obj.titulo)}</div>
+          <div style="font-size:11px;color:#475569;margin-bottom:6px">📍 ${esc(obj.ubicacion?.nombre || 'Campus UGB Usulután')}</div>
+          <div style="font-size:10px;font-family:monospace;color:#64748b;margin-bottom:10px">GPS: ${lat.toFixed(5)}, ${lng.toFixed(5)}</div>
           <div style="display:flex;gap:6px">
-            <button type="button" class="btn-pop-detalle" style="flex:1;background:#0f172a;color:#fff;border:none;border-radius:8px;padding:6px 8px;font-size:11px;font-weight:700;cursor:pointer">Ver Detalle</button>
+            <button type="button" class="btn-pop-detalle" style="flex:1;background:#0f172a;color:#fff;border:none;border-radius:8px;padding:7px 8px;font-size:11px;font-weight:700;cursor:pointer">Ver Detalle</button>
             ${
               puedeReclamar
-                ? `<button type="button" class="btn-pop-reclamar" style="flex:1;background:#1d4ed8;color:#fff;border:none;border-radius:8px;padding:6px 8px;font-size:11px;font-weight:700;cursor:pointer">Creo que es mío</button>`
+                ? `<button type="button" class="btn-pop-reclamar" style="flex:1;background:#1d4ed8;color:#fff;border:none;border-radius:8px;padding:7px 8px;font-size:11px;font-weight:700;cursor:pointer">Creo que es mío</button>`
                 : ''
             }
           </div>
@@ -192,20 +248,21 @@
         });
       }
 
+      marker.bindTooltip(esc(obj.titulo), { direction: 'top', offset: [0, -44], className: 'cf-zone-tooltip' });
       marker.bindPopup(popupDiv);
       marker.addTo(markersLayer);
       markerById[obj.id] = marker;
 
-      // Elemento en lista lateral
+      // Tarjeta en la lista lateral sincronizada
       const distKm = miUbicacionGPS
         ? window.CampusFindGeo.calcularDistanciaKm(miUbicacionGPS.lat, miUbicacionGPS.lng, lat, lng)
         : null;
 
       const card = document.createElement('div');
       card.className = `p-3.5 rounded-2xl border transition-all cursor-pointer ${
-        seleccionadoId === obj.id
-          ? 'border-blue-600 bg-blue-50/60 shadow-xs'
-          : 'border-slate-200 hover:border-blue-300 hover:bg-slate-50/70'
+        isSelected
+          ? 'border-blue-600 bg-blue-50/70 shadow-xs'
+          : 'border-slate-200 bg-white hover:border-blue-300 hover:bg-slate-50/70'
       }`;
       card.innerHTML = `
         <div class="flex items-center justify-between gap-2 mb-1">
@@ -219,14 +276,12 @@
           <span class="text-[10px] font-mono text-slate-400">${lat.toFixed(4)}, ${lng.toFixed(4)}</span>
         </div>
         <h3 class="font-bold text-xs sm:text-sm text-slate-900 line-clamp-1">${esc(obj.titulo)}</h3>
-        <p class="mt-1 text-[11px] text-slate-600 truncate">📍 ${esc(
-          obj.ubicacion?.edificio || 'Usulután'
-        )} — ${esc(obj.ubicacion?.nombre || 'Campus')}</p>
+        <p class="mt-1 text-[11px] text-slate-600 truncate">📍 ${esc(obj.ubicacion?.nombre || 'Campus UGB Usulután')}</p>
         ${
           distKm !== null
             ? `<div class="mt-1 text-[11px] font-semibold text-blue-700">📏 A ${
                 distKm < 1 ? Math.round(distKm * 1000) + ' metros' : distKm.toFixed(2) + ' km'
-              } de tu ubicación GPS</div>`
+              } de tu GPS</div>`
             : ''
         }
         <div class="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between">
@@ -243,9 +298,12 @@
 
       card.addEventListener('click', () => {
         seleccionadoId = obj.id;
-        map.flyTo([lat, lng], 18, { duration: 0.9 });
-        setTimeout(() => marker.openPopup(), 350);
+        map.flyTo([lat, lng], 19, { duration: 0.85 });
         renderizarPinesYLista();
+        setTimeout(() => {
+          const m = markerById[obj.id];
+          if (m) m.openPopup();
+        }, 400);
       });
 
       card.querySelector('.btn-item-ver').addEventListener('click', (e) => {
@@ -268,7 +326,6 @@
     window.CampusFindLayout.renderNavbar('mapa');
     window.CampusFindLayout.renderFooter();
 
-    // Inicializar mapa Leaflet en Usulután
     const mapContainer = document.getElementById('usulutan-main-map');
     if (!window.L || !mapContainer) {
       window.CampusFindLayout.showToast('No se pudo inicializar el motor de mapas Leaflet.', 'error');
@@ -277,24 +334,22 @@
 
     map = window.L.map(mapContainer, {
       center: window.CampusFindGeo.CENTRO_CAMPUS_USULUTAN,
-      zoom: 17,
+      zoom: 18,
+      zoomControl: true,
     });
 
-    setTimeout(() => {
-      if (map) map.invalidateSize();
-    }, 250);
-
-    tileLayer = window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap contributors | Campus Find Usulután',
-      maxZoom: 19,
-    }).addTo(map);
+    aplicarEstiloMapa('moderno');
 
     buildingsLayer = window.L.layerGroup().addTo(map);
     markersLayer = window.L.layerGroup().addTo(map);
     gpsLayer = window.L.layerGroup().addTo(map);
 
+    setTimeout(() => {
+      if (map) map.invalidateSize();
+    }, 250);
+
     const sidebar = document.getElementById('map-sidebar-items');
-    sidebar.innerHTML = `<div class="p-8 text-center text-xs text-slate-400">Cargando objetos geolocalizados en Usulután...</div>`;
+    sidebar.innerHTML = `<div class="p-8 text-center text-xs text-slate-400">Cargando objetos geolocalizados en UGB Usulután...</div>`;
 
     try {
       const [resObj, resCat, resUbi] = await Promise.all([
@@ -318,7 +373,7 @@
       ubicaciones.forEach((u) => {
         const opt = document.createElement('option');
         opt.value = String(u.id);
-        opt.textContent = `${u.edificio} - ${u.nombre}`;
+        opt.textContent = `${u.nombre} (${u.edificio})`;
         selUbi.appendChild(opt);
       });
 
@@ -342,7 +397,7 @@
           if (u) {
             const lat = u.latitud ?? window.CampusFindGeo.USULUTAN_COORDS_FALLBACK[u.id]?.lat ?? 13.34212;
             const lng = u.longitud ?? window.CampusFindGeo.USULUTAN_COORDS_FALLBACK[u.id]?.lng ?? -88.41797;
-            map.flyTo([lat, lng], 18, { duration: 0.9 });
+            map.flyTo([lat, lng], 19, { duration: 0.9 });
           }
         }
         renderizarPinesYLista();
@@ -351,46 +406,28 @@
 
     // Botones de navegación rápida en Usulután
     document.getElementById('btn-fly-campus').addEventListener('click', () => {
-      map.flyTo(window.CampusFindGeo.CENTRO_CAMPUS_USULUTAN, 17, { duration: 1.0 });
+      map.flyTo(window.CampusFindGeo.CENTRO_CAMPUS_USULUTAN, 18, { duration: 0.9 });
     });
     document.getElementById('btn-fly-centro').addEventListener('click', () => {
-      map.flyTo(window.CampusFindGeo.CENTRO_CIUDAD_USULUTAN, 16, { duration: 1.0 });
+      map.flyTo(window.CampusFindGeo.CENTRO_CIUDAD_USULUTAN, 17, { duration: 0.9 });
     });
     document.getElementById('btn-fly-general').addEventListener('click', () => {
-      map.flyTo(window.CampusFindGeo.VISTA_GENERAL_USULUTAN, 15, { duration: 1.0 });
+      map.flyTo(window.CampusFindGeo.VISTA_GENERAL_USULUTAN, 15, { duration: 0.9 });
     });
+
+    // Selector de estilo visual (Moderno / Satélite / Oscuro)
+    document.getElementById('btn-style-moderno').addEventListener('click', () => aplicarEstiloMapa('moderno'));
+    document.getElementById('btn-style-satelite').addEventListener('click', () => aplicarEstiloMapa('satelite'));
+    document.getElementById('btn-style-oscuro').addEventListener('click', () => aplicarEstiloMapa('oscuro'));
 
     const btnEdificios = document.getElementById('btn-toggle-edificios');
     btnEdificios.addEventListener('click', () => {
       mostrarEdificios = !mostrarEdificios;
-      btnEdificios.textContent = mostrarEdificios ? '🏫 Ocultar Edificios' : '🏫 Mostrar Edificios';
+      btnEdificios.textContent = mostrarEdificios ? '🏫 Zonas: ON' : '🏫 Zonas: OFF';
       btnEdificios.className = mostrarEdificios
         ? 'px-3 py-1.5 rounded-xl font-semibold border border-slate-200 bg-slate-800 text-white text-xs cursor-pointer'
         : 'px-3 py-1.5 rounded-xl font-semibold border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs cursor-pointer';
       renderizarPinesYLista();
-    });
-
-    const btnSatelite = document.getElementById('btn-toggle-satelite');
-    btnSatelite.addEventListener('click', () => {
-      map.removeLayer(tileLayer);
-      modoSatelite = !modoSatelite;
-      if (modoSatelite) {
-        tileLayer = window.L.tileLayer(
-          'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-          { attribution: 'Tiles &copy; Esri | Campus Usulután', maxZoom: 19 }
-        ).addTo(map);
-        btnSatelite.textContent = '🗺️ Vista de Calles';
-        btnSatelite.className =
-          'px-3 py-1.5 rounded-xl font-semibold border border-blue-200 bg-blue-700 text-white text-xs cursor-pointer';
-      } else {
-        tileLayer = window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-          attribution: '&copy; OpenStreetMap | Campus Usulután',
-          maxZoom: 19,
-        }).addTo(map);
-        btnSatelite.textContent = '🛰️ Vista Satelital';
-        btnSatelite.className =
-          'px-3 py-1.5 rounded-xl font-semibold border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs cursor-pointer';
-      }
     });
 
     document.getElementById('btn-reset-mapa').addEventListener('click', () => {
@@ -399,7 +436,7 @@
       document.getElementById('map-select-categoria').value = 'todas';
       document.getElementById('map-select-ubicacion').value = 'todas';
       seleccionadoId = null;
-      map.flyTo(window.CampusFindGeo.CENTRO_CAMPUS_USULUTAN, 17, { duration: 0.9 });
+      map.flyTo(window.CampusFindGeo.CENTRO_CAMPUS_USULUTAN, 18, { duration: 0.9 });
       renderizarPinesYLista();
     });
 
@@ -413,7 +450,7 @@
         miUbicacionGPS = { lat, lng };
         gpsLayer.clearLayers();
         window.L.circle([lat, lng], {
-          radius: 45,
+          radius: 35,
           color: '#0284c7',
           fillColor: '#38bdf8',
           fillOpacity: 0.22,
@@ -424,7 +461,7 @@
           .bindPopup(`<strong>📍 Tu Ubicación GPS</strong><br/>${lat.toFixed(5)}, ${lng.toFixed(5)}`)
           .openPopup();
 
-        map.flyTo([lat, lng], 17, { duration: 1.0 });
+        map.flyTo([lat, lng], 18, { duration: 1.0 });
         banner.textContent = textoBanner;
         renderizarPinesYLista();
       };
